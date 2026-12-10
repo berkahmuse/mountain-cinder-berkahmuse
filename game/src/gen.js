@@ -71,10 +71,38 @@ export function generate(seed) {
   grid[start.y][1] = '<';
   const shrine = { ...hubs[8] };
   grid[shrine.y][shrine.x] = '*';
+  // Loot must never drop into a sealed pocket: gloves and mirror gate their
+  // quests, so a stranded pair makes the run unwinnable. Flood-fill from the
+  // salt gate over walkable ground (the crust bridge counts as walkable) and
+  // only accept loot spots inside that connected component.
+  const connected = new Set();
+  const stack = [start];
+  connected.add(start.x + ',' + start.y);
+  while (stack.length) {
+    const { x, y } = stack.pop();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      if (connected.has(nx + ',' + ny) || '#T%L'.includes(grid[ny][nx])) continue;
+      connected.add(nx + ',' + ny);
+      stack.push({ x: nx, y: ny });
+    }
+  }
+  const lootSpotIn = (r) => {
+    for (let t = 0; t < 80; t++) {
+      const p = spotIn(r);
+      if (grid[p.y][p.x] === '.' && connected.has(p.x + ',' + p.y)) return p;
+    }
+    const ox = (r % 3) * 15, oy = Math.floor(r / 3) * 9;
+    for (let y = oy; y < oy + 9; y++)
+      for (let x = ox; x < ox + 15; x++)
+        if (grid[y][x] === '.' && connected.has(x + ',' + y)) return { x, y };
+    return hubs[r];
+  };
   const loot = [
     ['gloves', 2], ['flask', 1], ['pouch', 3], ['mirror', 5], ['pick', 4],
     ['ration', 1], ['ration', 6], ['ration', 7],
-  ].map(([id, r]) => ({ id, ...spotIn(r), gone: false }));
+  ].map(([id, r]) => ({ id, ...lootSpotIn(r), gone: false }));
   const foeKinds = [[], ['d'], ['i'], ['d'], ['a'], ['i', 'd'], ['a'], ['i'], ['a']];
   const foes = [];
   for (let r = 1; r < 9; r++)
